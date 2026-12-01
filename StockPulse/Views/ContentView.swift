@@ -616,6 +616,9 @@ struct ContactSectionView: View {
 
 struct SupportSectionView: View {
     @State private var showShareSheet = false
+    @StateObject private var purchases = PurchaseService.shared
+    @State private var isTipping = false
+    @State private var showThankYou = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -641,22 +644,45 @@ struct SupportSectionView: View {
                     ])
                 }
 
-                Divider().background(Color.spCardBorder).padding(.leading, 54)
+                // Support (In-App Purchase tip) — only shown once StoreKit returns the product,
+                // so nothing broken appears before it exists in App Store Connect.
+                if purchases.tipProduct != nil {
+                    Divider().background(Color.spCardBorder).padding(.leading, 54)
 
-                // Donate
-                Button {
-                    Analytics.capture("donate_tapped")
-                    if let url = URL(string: "https://www.paypal.com/donate?hosted_button_id=5A6THKCM3YSTU") {
-                        UIApplication.shared.open(url)
+                    Button {
+                        Analytics.capture("tip_tapped")
+                        isTipping = true
+                        Task {
+                            let success = await purchases.purchaseTip()
+                            isTipping = false
+                            if success { showThankYou = true }
+                        }
+                    } label: {
+                        SettingsRow(
+                            icon: "heart",
+                            iconColor: .spAccentRed,
+                            label: isTipping ? "Processing…" : "Support StockPulse — \(purchases.tipFormattedPrice)"
+                        )
                     }
-                } label: {
-                    SettingsRow(icon: "heart", iconColor: .spAccentRed, label: "Donate")
+                    .buttonStyle(.plain)
+                    .disabled(isTipping)
                 }
-                .buttonStyle(.plain)
             }
             .cornerRadius(12)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.spCardBorder, lineWidth: 1))
             .padding(.horizontal, 16)
+
+            if let errorMsg = purchases.tipError {
+                Text(errorMsg)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(.spReddit)
+                    .padding(.horizontal, 16)
+            }
+        }
+        .alert("Thank you!", isPresented: $showThankYou) {
+            Button("You're welcome", role: .cancel) {}
+        } message: {
+            Text("Your support means a lot and helps keep StockPulse running.")
         }
     }
 }

@@ -9,6 +9,7 @@ backend/.env
 backend/last_scan.json
 backend/devices.json
 backend/.slow_cache.json
+backend/.news_cache.json
 backend/settings.json
 backend/watchlists.json
 backend/nohup.out

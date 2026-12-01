@@ -1,20 +1,34 @@
+# Pinned to the versions the backend is developed and tested against.
+# Unpinned ranges bit us once: Railway's first rebuild since August pulled
+# sentry-sdk 3.x, which removed an option we pass and crashed startup.
+# To upgrade, bump one package at a time and run backend/scan_worker.py locally first.
+#
 # (Reddit API libraries are no longer used — Reddit closed public API access to new apps.)
-anthropic>=0.40.0
-pytrends>=4.9.2
-urllib3<2  # pytrends 4.9.2 (latest on PyPI) passes Retry(method_whitelist=...),
-           # removed in urllib3 2.x — pin back until pytrends fixes this upstream
-feedparser>=6.0.11
-fastapi>=0.115.0
-uvicorn>=0.32.0
+
+# AI
+anthropic==0.120.0
+
+# Web server
+fastapi==0.140.7
+starlette==1.3.1
+uvicorn==0.51.0
+pydantic==2.13.4
+httpx[http2]==0.28.1
+h2==4.4.0
+PyJWT==2.13.0
+python-dotenv==1.0.1
 apscheduler==3.10.4
 redis==5.0.4
-python-dotenv==1.0.1
-httpx[http2]>=0.27.0
-h2>=4.1.0
-PyJWT>=2.8.0
-pydantic>=2.9.0
-yfinance>=1.0.0
+
+# Data sources
+yfinance==1.5.2
+curl_cffi==0.15.0        # yfinance uses it for browser-like TLS (avoids Yahoo throttling)
+pytrends==4.9.2
+urllib3==1.26.20         # pytrends 4.9.2 passes Retry(method_whitelist=...), removed in urllib3 2.x
+feedparser==6.0.12
+beautifulsoup4==4.15.0   # used by yfinance
+pandas==3.0.5
 vaderSentiment==3.3.2
-pandas>=2.2.3
-# sentry-sdk 3.x removed send_default_pii and crashed startup on Railway; stay on 2.x.
-sentry-sdk[fastapi]>=2.0.0,<3
+
+# Error reporting (3.x removed send_default_pii — stay on 2.x)
+sentry-sdk[fastapi]==2.66.1

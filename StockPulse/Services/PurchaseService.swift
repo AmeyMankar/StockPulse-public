@@ -7,11 +7,15 @@ final class PurchaseService: ObservableObject {
     static let shared = PurchaseService()
 
     static let productID = "com.stockpulse.pro.unlimitedwatchlist"
+    static let tipProductID = "com.stockpulse.tip.support"
     static let freeWatchlistLimit = 3
 
     @Published var isPremium: Bool = false
     @Published var product: Product?
     @Published var purchaseError: String?
+
+    @Published var tipProduct: Product?
+    @Published var tipError: String?
 
     private init() {
         isPremium = UserDefaults.standard.bool(forKey: "isPremium")
@@ -23,8 +27,9 @@ final class PurchaseService: ObservableObject {
 
     func load() async {
         do {
-            let products = try await Product.products(for: [Self.productID])
-            product = products.first
+            let products = try await Product.products(for: [Self.productID, Self.tipProductID])
+            product = products.first { $0.id == Self.productID }
+            tipProduct = products.first { $0.id == Self.tipProductID }
         } catch {
             print("StoreKit product load failed: \(error)")
         }
@@ -61,6 +66,41 @@ final class PurchaseService: ObservableObject {
             Analytics.capture("iap_failed", ["error": error.localizedDescription])
             return false
         }
+    }
+
+    // MARK: - Tip (consumable)
+
+    func purchaseTip() async -> Bool {
+        tipError = nil   // clear any message from a previous attempt
+        guard let tipProduct else {
+            tipError = "Product not available. Check your internet connection."
+            return false
+        }
+        do {
+            let result = try await tipProduct.purchase()
+            switch result {
+            case .success(let verification):
+                let transaction = try checkVerified(verification)
+                await transaction.finish()
+                Analytics.capture("tip_purchased", ["product": Self.tipProductID])
+                return true
+            case .userCancelled:
+                return false
+            case .pending:
+                tipError = "Purchase is pending approval."
+                return false
+            @unknown default:
+                return false
+            }
+        } catch {
+            tipError = "Purchase failed: \(error.localizedDescription)"
+            Analytics.capture("tip_failed", ["error": error.localizedDescription])
+            return false
+        }
+    }
+
+    var tipFormattedPrice: String {
+        tipProduct?.displayPrice ?? "$2.99"
     }
 
     // MARK: - Restore

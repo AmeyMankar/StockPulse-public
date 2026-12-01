@@ -47,15 +47,19 @@ def _init_sentry() -> None:
     if not _SENTRY_DSN:
         logger.info("SENTRY_DSN not set — crash reporting disabled (add to .env for production)")
         return
-    sentry_sdk.init(
-        dsn=_SENTRY_DSN,
-        integrations=[FastApiIntegration(), AsyncioIntegration()],
-        environment=_ENV,
-        release="stockpulse@1.0.0",
-        traces_sample_rate=0.1,   # 10 % of requests for performance monitoring
-        send_default_pii=False,   # never send personal data to Sentry
-    )
-    logger.info("Sentry error reporting active (env=%s)", _ENV)
+    try:
+        sentry_sdk.init(
+            dsn=_SENTRY_DSN,
+            integrations=[FastApiIntegration(), AsyncioIntegration()],
+            environment=_ENV,
+            release="stockpulse@1.0.0",
+            traces_sample_rate=0.1,   # 10 % of requests for performance monitoring
+            send_default_pii=False,   # never send personal data to Sentry
+        )
+        logger.info("Sentry error reporting active (env=%s)", _ENV)
+    except Exception as e:
+        # Error reporting must never stop the API from starting.
+        logger.warning("Sentry init failed — continuing without crash reporting: %s", e)
 
 
 def _capture(exc: Exception) -> None:

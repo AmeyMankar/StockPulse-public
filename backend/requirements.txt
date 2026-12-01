@@ -16,4 +16,5 @@ pydantic>=2.9.0
 yfinance>=1.0.0
 vaderSentiment==3.3.2
 pandas>=2.2.3
-sentry-sdk[fastapi]>=2.0.0
+# sentry-sdk 3.x removed send_default_pii and crashed startup on Railway; stay on 2.x.
+sentry-sdk[fastapi]>=2.0.0,<3

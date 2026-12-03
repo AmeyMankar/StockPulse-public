@@ -617,6 +617,7 @@ struct ContactSectionView: View {
 struct SupportSectionView: View {
     @State private var showShareSheet = false
     @StateObject private var purchases = PurchaseService.shared
+    @ObservedObject private var notifications = NotificationService.shared
     @State private var isTipping = false
     @State private var showThankYou = false
 
@@ -678,6 +679,12 @@ struct SupportSectionView: View {
                     .foregroundColor(.spReddit)
                     .padding(.horizontal, 16)
             }
+
+            // Push registration state — makes notification problems diagnosable on any build.
+            Text("Push: \(notifications.pushStatus)")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundColor(.spTextDim)
+                .padding(.horizontal, 16)
         }
         .alert("Thank you!", isPresented: $showThankYou) {
             Button("You're welcome", role: .cancel) {}
@@ -823,7 +830,7 @@ struct FAQSectionView: View {
         ),
         FAQEntry(
             question: "Where does the data come from?",
-            answer: "StockPulse aggregates StockTwits, Google Trends, financial news RSS, and SEC Form 4 insider filings — updated every 15 minutes. Price data is sourced from Yahoo Finance. AI analysis is powered by Claude (Anthropic)."
+            answer: "StockPulse aggregates StockTwits, Yahoo Finance's trending list, web news (Yahoo Finance and Google News), and SEC Form 4 insider filings — updated every 15 minutes. Price data is sourced from Yahoo Finance. AI analysis is powered by Claude (Anthropic)."
         ),
         FAQEntry(
             question: "Why might a ticker disappear between scans?",
@@ -1508,8 +1515,8 @@ struct OnboardingView: View {
         OnboardingSlide(
             icon: "🔍",
             tag: "HOW IT WORKS",
-            title: "5 Sources, Updated Every 15 Minutes",
-            body: "StockPulse monitors StockTwits, Google Trends, financial news, and SEC insider filings — every 15 minutes. Tickers are validated against Yahoo Finance and ranked by AI.",
+            title: "4 Sources, Updated Every 15 Minutes",
+            body: "StockPulse monitors StockTwits, Yahoo Trending, web news, and SEC insider filings — every 15 minutes. Tickers are validated against Yahoo Finance and ranked by AI.",
             accent: .spAccentBlue
         ),
         OnboardingSlide(

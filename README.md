@@ -10,13 +10,13 @@ This repository contains the iOS app (SwiftUI) and the backend that powers it (P
 
 ```
  public sources ──► scan worker ──► Claude summaries ──► backend API ──► iOS app
- (StockTwits, news RSS,    (every 15 min)                     (FastAPI)       (SwiftUI, push alerts)
-  Google Trends,
+ (StockTwits, Yahoo trending,   (every 15 min)                     (FastAPI)       (SwiftUI, push alerts)
+  web news,
   SEC Form 4 filings)
 ```
 
 1. A scheduled worker (`backend/scan_worker.py`) collects data from public sources.
-2. Tickers are extracted and sentiment is scored. Slow-moving sources (Google Trends, SEC filings) are cached for hours.
+2. Tickers are extracted and sentiment is scored. Slow-moving sources (SEC filings, and Google Trends when available) are cached for hours.
 3. The Claude API writes a short per-ticker summary from the collected data.
 4. The worker posts the result to the backend, which serves it to the app and sends push notifications for tickers on a user's watchlist.
 
@@ -27,8 +27,9 @@ StockPulse originally also read Reddit. Reddit has since closed public API acces
 | Source | What it provides |
 |---|---|
 | StockTwits public API | Trending tickers, recent messages per ticker, traders' own Bullish/Bearish tags |
-| News RSS (Yahoo Finance) | Recent headlines per ticker |
-| Google Trends | Retail search interest (cached 6 h) |
+| Yahoo Finance trending list | Rank of each ticker on Yahoo's public trending-tickers list |
+| Web news | Recent headlines per ticker: Yahoo Finance search first, Google News as fallback |
+| Google Trends (best-effort) | Search interest (cached 6 h); Google often blocks this scraper, so it is optional |
 | SEC EDGAR Form 4 | Insider filings (cached 12 h) |
 | Yahoo Finance | Prices, volume, market cap |
 

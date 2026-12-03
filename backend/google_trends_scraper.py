@@ -38,8 +38,11 @@ def fetch_google_trends(tickers: list[str]) -> dict[str, int]:
         return {}
 
     batches = [tickers[i: i + 5] for i in range(0, len(tickers), 5)]
+    blocked = False   # set when Google keeps refusing us — stop instead of burning minutes on every batch
 
     for idx, batch in enumerate(batches):
+        if blocked:
+            break
         for attempt in range(_MAX_RETRIES + 1):
             try:
                 pytrends.build_payload(batch, timeframe="now 7-d", geo="US")
@@ -61,12 +64,15 @@ def fetch_google_trends(tickers: list[str]) -> dict[str, int]:
                     time.sleep(wait)
                 else:
                     logger.warning("Google Trends failed for batch %s: %s", batch, e)
+                    blocked = True
                     break
 
-        if idx < len(batches) - 1:
+        if idx < len(batches) - 1 and not blocked:
             sleep = _BATCH_SLEEP + random.randint(0, 10)
             logger.debug("Google Trends: sleeping %ds before next batch", sleep)
             time.sleep(sleep)
 
+    if blocked:
+        logger.warning("Google Trends is refusing requests — stopped early with %d scores", len(results))
     logger.info("Google Trends: scores for %d/%d tickers", len(results), len(tickers))
     return results

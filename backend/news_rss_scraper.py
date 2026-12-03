@@ -1,11 +1,13 @@
 """
 news_rss_scraper.py
-Fetch recent financial news headlines for stock tickers via yfinance's
-built-in news API (Yahoo Finance v2 under the hood).
-The old RSS feed URL was discontinued and returns 404.
+Fetch recent financial news headlines for stock tickers from the web.
 
-Yahoo throttles bursts of requests (yfinance raises "Yahoo! Finance is currently
-down" / rate-limit errors), so this module:
+Primary: Yahoo Finance's public search endpoint (direct finance.yahoo.com links).
+(yfinance's own Ticker.news call fails with "Yahoo! Finance is currently down" from
+some IPs even while this endpoint works, so we call the endpoint directly.)
+Fallback: Google News RSS.
+
+Yahoo throttles bursts of requests, so this module:
   * spaces requests out,
   * retries a throttled ticker with exponential backoff,
   * gives up after consecutive failures and stays away from Yahoo for COOLDOWN
@@ -25,6 +27,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+YAHOO_SEARCH_URL = "https://query1.finance.yahoo.com/v1/finance/search"
 MAX_ITEMS_PER_TICKER = 5
 REQUEST_SPACING = 0.4            # seconds between ticker requests
 RETRY_DELAYS = (3, 10)           # backoff before each retry of a throttled ticker
@@ -101,12 +104,17 @@ def _parse_articles(raw_news: list) -> list[dict]:
     return items
 
 
-def _fetch_with_backoff(yf, ticker: str) -> list[dict] | None:
+def _fetch_with_backoff(client, ticker: str) -> list[dict] | None:
     """Returns articles ([] if the ticker simply has none), or None if Yahoo kept failing."""
     last_err: Exception | None = None
     for attempt in range(len(RETRY_DELAYS) + 1):
         try:
-            return _parse_articles(yf.Ticker(ticker).news or [])
+            resp = client.get(
+                YAHOO_SEARCH_URL,
+                params={"q": ticker, "newsCount": MAX_ITEMS_PER_TICKER, "quotesCount": 0},
+            )
+            resp.raise_for_status()
+            return _parse_articles(resp.json().get("news") or [])
         except Exception as e:
             last_err = e
             if attempt < len(RETRY_DELAYS):
@@ -162,11 +170,12 @@ def fetch_news_for_tickers(tickers: list[str]) -> dict[str, list[dict]]:
       {headline: str, source: str, url: str, publishedAt: str (ISO 8601)}
     Falls back to cached (then empty) lists when Yahoo is unavailable.
     """
-    try:
-        import yfinance as yf
-    except ImportError:
-        logger.warning("yfinance not installed — skipping news fetch")
-        return {t: [] for t in tickers}
+    import httpx
+    client = httpx.Client(
+        headers={"User-Agent": "Mozilla/5.0 (compatible; StockPulse)"},
+        timeout=10.0,
+        follow_redirects=True,
+    )
 
     cache = _load_cache()
     results: dict[str, list[dict]] = {}
@@ -187,7 +196,7 @@ def fetch_news_for_tickers(tickers: list[str]) -> dict[str, list[dict]]:
             continue
 
         if not gave_up:
-            items = _fetch_with_backoff(yf, ticker)
+            items = _fetch_with_backoff(client, ticker)
             if items is not None:
                 consecutive_failures = 0
                 results[ticker] = items
@@ -216,6 +225,8 @@ def fetch_news_for_tickers(tickers: list[str]) -> dict[str, list[dict]]:
             stale += 1
         else:
             results[ticker] = []
+
+    client.close()
 
     # Drop cache entries nobody asked about for a day, so the file stays small.
     cooldown = cache.get("_cooldown_until", 0)

@@ -5,11 +5,12 @@ Standalone scraper worker. Runs the full StockPulse pipeline:
 
   Fast sources  (every run — refresh matters at 15-min frequency):
     1. StockTwits   — trending tickers, message streams, trader sentiment tags
-    2. News RSS     — recent headlines via Yahoo Finance per-ticker RSS
+    2. Yahoo Trending — rank on Yahoo Finance's trending list
+    3. Web news     — Yahoo Finance search (primary), Google News (fallback)
 
   Slow sources  (cached — data doesn't change meaningfully in <hours):
-    3. Google Trends — retail search interest spikes (0-100) — 6h cache
     4. SEC Form 4    — insider trading filings (last 30 days)  — 12h cache
+    (best-effort) Google Trends — often blocked by Google; used only when it returns data
 
 Claude AI synthesises all sources into investment analysis, then results
 are POSTed to the Railway backend via /scan/ingest.
@@ -28,6 +29,7 @@ import json
 import logging
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -56,6 +58,8 @@ MIN_MENTIONS = 2    # minimum StockTwits messages to qualify
 
 # Slow-source cache TTLs
 _TRENDS_TTL  = 6  * 3600   # Google Trends  — 6 hours
+_TRENDS_STALE_TTL = 24 * 3600  # keep last good Trends scores this long as a fallback
+_TRENDS_COOLDOWN  = 45 * 60    # after Google refuses us, don't ask again for this long
 _SEC_TTL     = 12 * 3600   # SEC EDGAR      — 12 hours
 _CACHE_FILE  = _HERE / ".slow_cache.json"
 
@@ -159,7 +163,11 @@ def run() -> None:
 
     stocktwits_ranks = scraper.trending_ranks
 
-    # 2. News RSS
+    # 2. Yahoo Trending (one request; {} if unavailable)
+    from yahoo_trending import fetch_yahoo_trending
+    yahoo_ranks = fetch_yahoo_trending()
+
+    # 3. Web news
     from news_rss_scraper import fetch_news_for_tickers
     news_items = fetch_news_for_tickers(ticker_symbols)
 
@@ -168,16 +176,34 @@ def run() -> None:
     cache = _load_cache()
     cache_dirty = False
 
-    # 3. Google Trends — refresh every 6 hours
+    # Google Trends (best-effort) — refresh every 6 hours. Google rate-limits this scraper hard, so:
+    #    * a failed/empty fetch is never cached as fresh,
+    #    * the last good scores are kept (up to 24 h) and used as a fallback,
+    #    * after a failure we stay away from Google for 45 minutes.
     fresh, age = _cache_fresh(cache, "google_trends", _TRENDS_TTL)
+    previous = (
+        cache.get("google_trends", {}).get("data", {})
+        if 0 <= age < _TRENDS_STALE_TTL else {}
+    )
     if fresh:
         trends_scores = cache["google_trends"]["data"]
         logger.info("Google Trends: using cache (%.0fm old, refreshes at 6h)", age / 60)
+    elif time.time() < cache.get("google_trends_cooldown_until", 0):
+        trends_scores = previous
+        logger.info("Google Trends: in cooldown after being rate-limited — using last good scores (%d)", len(previous))
     else:
         logger.info("Google Trends: cache stale/missing — fetching...")
         from google_trends_scraper import fetch_google_trends
-        trends_scores = fetch_google_trends(ticker_symbols)
-        cache["google_trends"] = {"cached_at": now_iso, "data": trends_scores}
+        fetched = fetch_google_trends(ticker_symbols)
+        if fetched:
+            trends_scores = {**{t: s for t, s in previous.items() if t in ticker_symbols}, **fetched}
+            cache["google_trends"] = {"cached_at": now_iso, "data": trends_scores}
+            cache.pop("google_trends_cooldown_until", None)
+        else:
+            trends_scores = previous
+            cache["google_trends_cooldown_until"] = time.time() + _TRENDS_COOLDOWN
+            logger.warning("Google Trends returned nothing — keeping last good scores (%d), retrying in %d min",
+                           len(previous), _TRENDS_COOLDOWN // 60)
         cache_dirty = True
 
     # 4. SEC EDGAR — refresh every 12 hours
@@ -199,6 +225,7 @@ def run() -> None:
     supplemental_data: dict[str, dict] = {
         ticker: {
             "stocktwitsRank":    stocktwits_ranks.get(ticker, 0),
+            "yahooTrendingRank": yahoo_ranks.get(ticker, 0),
             "googleTrendsScore": trends_scores.get(ticker, 0),
             "newsItems":         news_items.get(ticker, []),
             "insiderTradeCount": insider_data.get(ticker, {}).get("count", 0),
@@ -226,6 +253,7 @@ def run() -> None:
             {
                 **analysis_to_dict(a),
                 "stocktwitsRank":    stocktwits_ranks.get(a.ticker, 0),
+                "yahooTrendingRank": yahoo_ranks.get(a.ticker, 0),
                 "stocktwitsMessages": stocktwits_streams.get(a.ticker, []),
                 "googleTrendsScore": trends_scores.get(a.ticker, 0),
                 "newsItems":         news_items.get(a.ticker, []),

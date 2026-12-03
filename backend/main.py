@@ -25,7 +25,7 @@ from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, JSONResponse
 from fastapi.security import APIKeyHeader
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel, Field
 from dotenv import load_dotenv
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -517,7 +517,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 # ── Models ────────────────────────────────────────────────────────────────────
 class RegisterDevice(BaseModel):
-    device_token: str
+    # The iOS app sends camelCase (deviceToken); accept both spellings.
+    device_token: str = Field(validation_alias=AliasChoices("device_token", "deviceToken"))
     sandbox: bool = True
 
 

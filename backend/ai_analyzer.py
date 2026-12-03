@@ -119,11 +119,13 @@ ANALYSIS_SYSTEM_PROMPT = (
     "You are a seasoned quantitative equity analyst. "
     "You receive structured data about stock tickers aggregated from 4 sources:\n"
     "  1. StockTwits — trader discussion, bullish/bearish tags, and trending rank\n"
-    "  2. Google Trends — retail search interest (0-100 scale, US, last 7 days)\n"
-    "  3. News RSS — recent financial headlines from Yahoo Finance and major outlets\n"
-    "  4. SEC Form 4 — insider trading filings (executives/directors buying or selling)\n\n"
+    "  2. Yahoo Trending — rank on Yahoo Finance's trending-tickers list (1 = most trending)\n"
+    "  3. Web news — recent financial headlines from Yahoo Finance and other outlets\n"
+    "  4. SEC Form 4 — insider trading filings (executives/directors buying or selling)\n"
+    "Google Trends search interest (0-100) is also included when available.\n\n"
     "Weighting guidance:\n"
-    "- Google Trends score >70: strong retail-interest spike, often precedes price moves.\n"
+    "- Yahoo Trending rank ≤10: broad retail attention beyond StockTwits users.\n"
+    "- Google Trends score >70 (when present): strong retail-interest spike, often precedes price moves.\n"
     "- SEC Form 4 count >0: insiders are active — buying is a strong bullish signal, "
     "selling is mixed (could be diversification).\n"
     "- Negative news headlines: raise risk level accordingly.\n"
@@ -134,8 +136,8 @@ ANALYSIS_SYSTEM_PROMPT = (
 )
 
 ANALYSIS_USER_TEMPLATE = """\
-Analyze these {n} tickers. Data is sourced from StockTwits, Google Trends, \
-News RSS, and SEC Form 4. For each ticker, produce a complete analysis object.
+Analyze these {n} tickers. Data is sourced from StockTwits, Yahoo Trending, \
+web news, and SEC Form 4 (plus Google Trends when available). For each ticker, produce a complete analysis object.
 
 TICKER DATA:
 {ticker_data}
@@ -205,19 +207,24 @@ class AIAnalyzer:
             if st_rank and st_rank > 0:
                 lines.append(f"  [StockTwits] Trending Rank: #{st_rank} (1=most trending)")
 
-            # Source 3: Google Trends
+            # Source 3: Yahoo Trending
+            yt_rank = supplemental.get("yahooTrendingRank", 0)
+            if yt_rank and yt_rank > 0:
+                lines.append(f"  [Yahoo Trending] Rank: #{yt_rank} (1=most trending)")
+
+            # Google Trends (best-effort)
             gt_score = supplemental.get("googleTrendsScore", 0)
             if gt_score and gt_score > 0:
                 lines.append(f"  [Google Trends] Search Interest: {gt_score}/100 (US, last 7d)")
 
-            # Source 4: News RSS
+            # Web news
             news = supplemental.get("newsItems", [])
             if news:
                 headlines = " | ".join(
                     f"{n['headline']} ({n.get('source', 'News')})"
                     for n in news[:3]
                 )
-                lines.append(f"  [News RSS] Recent Headlines: {headlines}")
+                lines.append(f"  [Web News] Recent Headlines: {headlines}")
 
             # Source 5: SEC Form 4
             insider_count = supplemental.get("insiderTradeCount", 0)

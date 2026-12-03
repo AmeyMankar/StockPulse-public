@@ -108,10 +108,13 @@ struct TickerAnalysis: Codable, Identifiable {
     let stocktwitsMessages: [StockTwitsMessage]?
     var safeStockTwitsMessages: [StockTwitsMessage] { stocktwitsMessages ?? [] }
 
-    // Source 3: Google Trends
+    // Source 3: Yahoo Trending (rank on Yahoo Finance's trending list; 0/nil = not on it)
+    let yahooTrendingRank: Int?
+
+    // Google Trends (best-effort, often unavailable; no longer shown in the UI)
     let googleTrendsScore: Int?         // 0-100, US, last 7 days
 
-    // Source 4: News RSS
+    // Source 4: Web news
     let newsItems: [NewsItem]?
     var safeNewsItems: [NewsItem] { newsItems ?? [] }
 

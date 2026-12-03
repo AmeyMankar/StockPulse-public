@@ -354,7 +354,7 @@ struct TickerCardView: View {
         }
     }
 
-    // ── News RSS ─────────────────────────────────────
+    // ── Web news ─────────────────────────────────────────────────────────────────────────
     @ViewBuilder
     private var newsSection: some View {
         if !ticker.safeNewsItems.isEmpty {
@@ -658,13 +658,13 @@ struct SourcesRowView: View {
                         active: (ticker.stocktwitsRank ?? 0) > 0 || !ticker.safeStockTwitsMessages.isEmpty
                     )
                     SourceChip(
-                        label: "Google Trends",
-                        icon: "magnifyingglass",
-                        color: Color(hex: "4285F4"),
-                        active: (ticker.googleTrendsScore ?? 0) > 0
+                        label: (ticker.yahooTrendingRank ?? 0) > 0 ? "Yahoo Trending #\(ticker.yahooTrendingRank ?? 0)" : "Yahoo Trending",
+                        icon: "flame",
+                        color: Color(hex: "7B61FF"),
+                        active: (ticker.yahooTrendingRank ?? 0) > 0
                     )
                     SourceChip(
-                        label: "News RSS",
+                        label: "Web News",
                         icon: "newspaper",
                         color: Color(hex: "A78BFA"),
                         active: !ticker.safeNewsItems.isEmpty

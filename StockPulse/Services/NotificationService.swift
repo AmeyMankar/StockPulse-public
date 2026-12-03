@@ -17,6 +17,8 @@ final class NotificationService: NSObject, ObservableObject, UNUserNotificationC
 
     @Published var authorizationStatus: UNAuthorizationStatus = .notDetermined
     @Published var deviceToken: String?
+    /// Human-readable push state, shown in Settings so registration problems are visible on a TestFlight build.
+    @Published var pushStatus: String = "waiting for permission…"
 
     override private init() {
         super.init()
@@ -28,13 +30,18 @@ final class NotificationService: NSObject, ObservableObject, UNUserNotificationC
     func requestAuthorization() async -> Bool {
         do {
             let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
-            await MainActor.run { self.authorizationStatus = granted ? .authorized : .denied }
+            await MainActor.run {
+                self.authorizationStatus = granted ? .authorized : .denied
+                if !granted { self.pushStatus = "notifications not allowed in iOS Settings" }
+                else if self.deviceToken == nil { self.pushStatus = "allowed — waiting for Apple to issue a token…" }
+            }
             if granted {
                 await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }
             }
             return granted
         } catch {
             print("Notification auth error: \(error)")
+            await MainActor.run { self.pushStatus = "permission error: \(error.localizedDescription)" }
             return false
         }
     }
@@ -45,12 +52,14 @@ final class NotificationService: NSObject, ObservableObject, UNUserNotificationC
         let token = tokenData.map { String(format: "%02x", $0) }.joined()
         self.deviceToken = token
         print("APNs device token: \(token)")
+        pushStatus = "token received (\(token.prefix(8))…), registering with server…"
 
         Task {
             do {
                 let sandbox = !isProductionBuild()
                 try await APIService.shared.registerDevice(token: token, sandbox: sandbox)
                 print("Device token registered with backend")
+                await MainActor.run { self.pushStatus = "registered ✓ (\(sandbox ? "sandbox" : "production"))" }
                 // Re-sync watchlist immediately so the backend has it even after
                 // a redeploy that wiped the in-memory watchlist store.
                 if let watchlist = UserDefaults.standard.stringArray(forKey: "watchlist"),
@@ -60,12 +69,21 @@ final class NotificationService: NSObject, ObservableObject, UNUserNotificationC
                 }
             } catch {
                 print("Device token registration failed: \(error)")
+                // Never show the server's response body: it can echo the device token back.
+                let reason: String
+                if let apiError = error as? APIError, case .serverError(let code, _) = apiError {
+                    reason = "server error \(code)"
+                } else {
+                    reason = error.localizedDescription
+                }
+                await MainActor.run { self.pushStatus = "server rejected registration: \(reason)" }
             }
         }
     }
 
     func handleRegistrationError(_ error: Error) {
         print("APNs registration error: \(error)")
+        pushStatus = "Apple refused a push token: \(error.localizedDescription)"
     }
 
     // MARK: - Local Notifications (fallback when app is open)

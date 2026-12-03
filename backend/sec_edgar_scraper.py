@@ -21,7 +21,7 @@ EDGAR_SEARCH_URL = (
     "https://efts.sec.gov/LATEST/search-index"
     "?q=%22{ticker}%22&forms=4&dateRange=custom&startdt={startdt}&enddt={enddt}"
 )
-EDGAR_TICKER_PAGE = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={ticker}&type=4&dateb=&owner=include&count=5"
+EDGAR_TICKER_PAGE = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={ticker}&type=4&dateb=&owner=include&count=10"
 
 
 @lru_cache(maxsize=1)
